@@ -13,7 +13,7 @@ interface Run {
   error: string | null;
 }
 
-function runLua(source: string): Run {
+export function runLua(source: string): Run {
   const L = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(L);
   const output: string[] = [];

@@ -1,3 +1,4 @@
+import { protect } from "../_shared/vmObfuscator/index.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 // Dynamic CORS based on origin
@@ -897,6 +898,17 @@ Deno.serve(async (req) => {
       }
     };
 
+    // Never send original source to a client compiler, including CLI output.
+    // A C-closure wrapper can intercept loadstring despite iscclosure checks.
+    const vmBuild = protect(script.script_key);
+    if (!vmBuild.ok) {
+      console.warn("VM delivery blocked:", scriptId, vmBuild.reason);
+      return new Response('warn("[DefendLua] Script blocked: unsupported VM syntax. Contact the script owner.")', {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "text/plain", "Cache-Control": "no-store" },
+      });
+    }
+
     // ═══════════════════════════════════════════════════════════════════════════════
     // LUAU CLI BRANCH: emit CLI-safe obfuscated payload (no Roblox APIs, no HWID
     // whitelist, no anti-tamper stubs that rely on iscclosure/game/Players).
@@ -1005,7 +1017,7 @@ return ${F}()
       };
 
       const cliMode = ((script as any).cli_protection_mode || "obfuscate") as "obfuscate" | "vm";
-      let cliOut = cliMode === "vm" ? obfuscateCLIVM(script.script_key) : obfuscateCLI(script.script_key);
+      let cliOut = cliMode === "vm" ? obfuscateCLIVM(vmBuild.code) : obfuscateCLI(vmBuild.code);
       console.log("CLI protection mode:", cliMode);
 
       // Free-plan watermark (CLI-safe): stdout banner instead of ScreenGui
@@ -1314,19 +1326,8 @@ local ${varNames.selfCheck}=function(_fn)
   return type(_fn)=="function"
 end`;
 
-      // Build streaming decrypt reader.
-      // SECURITY (v19): The final plaintext NEVER exists as a single string.
-      // We call load(reader) where reader yields small decrypted chunks straight
-      // into the C parser. A `loadstring` wrapper (the exact attack pattern
-      // from the transcript) cannot intercept — we don't use loadstring at all.
-      //
-      //   1) `load` snapshot captured at load time, then verified with
-      //      iscclosure + debug.info == "[C]". Kick if wrapped.
-      //   2) HWID hash XORed into the key stream — wrong machine → garbage.
-      //   3) Per-chunk XOR mask derived from debug.info(2,"s") of the reader's
-      //      caller. Encoder assumes "[C]". If an attacker wraps `load` with a
-      //      Lua function to concatenate chunks, the source string is not
-      //      "[C]" and every chunk decrypts to random bytes.
+      // Decryption reconstructs only the generated VM interpreter and instructions,
+      // never the user's original Lua source. Hooks may still inspect VM data.
       const expectedHwidHash = hwid.split("").reduce((acc, c, i) => (acc * 37 + c.charCodeAt(0)) >>> 0, 0);
       const hwidLenByte = hwid.length & 0xff;
       const CHUNK_STEP = 64;
@@ -1559,10 +1560,8 @@ end
       return protectedScript;
     };
 
-    // Obfuscation ENABLED — streams decrypted bytes directly into load() so
-    // a loadstring/load Lua-wrapper hook captures only ciphertext, plus HWID-
-    // bound key + anti-hook preamble that freezes on tamper.
-    const protectedScript = obfuscateScript(script.script_key, hwid);
+    // Encrypt VM output, not original source. Anti-hook checks are not a security boundary.
+    const protectedScript = obfuscateScript(vmBuild.code, hwid);
 
     // Check owner's subscription plan for promotional watermark
     let ownerPlan = "free";
