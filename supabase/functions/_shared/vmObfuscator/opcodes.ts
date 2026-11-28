@@ -35,6 +35,7 @@ export const OP = {
   CALLSTMT: 40,        // [op, callExpr]
   FUNCDECLGLOBAL: 41,  // [op, nameChainConstIndices[], isMethod, protoIndex]
   ASSIGNFUNC: 42,      // reserved
+  CONTINUE: 43,        // Luau continue statement
 };
 
 export const opName = (n: number): string =>

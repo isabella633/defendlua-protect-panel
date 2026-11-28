@@ -319,6 +319,8 @@ function compileStmt(scope: FuncScope, node: any): any[] {
       return [OP.RETURN, node.arguments.map((a: any) => compileExpr(scope, a))];
     case "BreakStatement":
       return [OP.BREAK];
+    case "ContinueStatement":
+      return [OP.CONTINUE];
     case "CallStatement":
       return [OP.CALLSTMT, compileCall(scope, node.expression, false)];
     case "FunctionDeclaration": {

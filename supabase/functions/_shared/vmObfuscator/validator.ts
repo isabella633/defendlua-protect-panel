@@ -23,6 +23,7 @@ const SUPPORTED_NODE_TYPES = new Set([
   "DoStatement",
   "ReturnStatement",
   "BreakStatement",
+  "ContinueStatement",
   "FunctionDeclaration",
   "CallStatement",
   "CallExpression",
